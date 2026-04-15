@@ -15,6 +15,7 @@ exports.renderHintStatusHtml = renderHintStatusHtml;
 exports.renderHintResultsHtml = renderHintResultsHtml;
 exports.renderHintAllResultsHtml = renderHintAllResultsHtml;
 exports.renderHintErrorHtml = renderHintErrorHtml;
+const default_prompts_1 = require("../../../core/prompt-config-store/default-prompts");
 function esc(raw) {
     return raw
         .replace(/&/g, '&amp;')
@@ -60,6 +61,109 @@ function baseStyles() {
       .comparison { grid-template-columns: 1fr; }
       .comparison-4 { grid-template-columns: 1fr; }
     }
+    details.blend-advanced { margin: 1rem 0; border: 1px solid #ddd; padding: 0.5rem 1rem; background: #fafafa; }
+    details.blend-advanced > summary { cursor: pointer; font-weight: bold; padding: 0.25rem 0; }
+    details.blend-advanced .field-block { margin: 0.75rem 0 1.25rem; }
+    details.blend-advanced label { font-weight: bold; font-size: 0.85rem; }
+    details.blend-advanced .label-hint { font-weight: normal; color: #555; margin-left: 0.5rem; font-size: 0.75rem; }
+    details.blend-advanced textarea {
+      width: 100%; min-height: 100px; font-family: monospace; font-size: 0.8rem;
+      box-sizing: border-box; padding: 0.4rem; border: 1px solid #ccc; margin-top: 0.25rem;
+    }
+    details.blend-advanced textarea.schema { min-height: 160px; }
+    details.blend-advanced .helper-row { margin-top: 0.4rem; display: flex; gap: 0.5rem; flex-wrap: wrap; }
+    details.blend-advanced .helper-row button {
+      margin: 0; padding: 0.25rem 0.75rem; font-size: 0.75rem; cursor: pointer;
+    }
+  `;
+}
+/**
+ * Renders the per-field "Save as default" / "Reset to default" helper buttons.
+ * The buttons use type="button" + a small fetch helper (defined once per page
+ * by renderBlendHelperScript) so they do NOT submit their enclosing parent
+ * form (which is /run-hints or /hint-runs/:id/retry-blend). Nested <form>
+ * elements would be invalid HTML, so we POST via fetch and reload on success.
+ */
+function renderBlendFieldHelpers(field) {
+    const fieldEsc = esc(field);
+    return `
+    <div class="helper-row">
+      <button type="button" data-testid="blend-save-${fieldEsc}" onclick="bdSave('${fieldEsc}')">Save as default</button>
+      <button type="button" data-testid="blend-reset-${fieldEsc}" onclick="bdReset('${fieldEsc}')">Reset to default</button>
+    </div>
+  `;
+}
+/**
+ * Inline script defining bdSave / bdReset helpers that POST to the blend
+ * defaults endpoint via fetch and reload on success. Reload preserves the
+ * surrounding page (run form or blend retry form) and re-renders textareas
+ * with the fresh session-store values.
+ */
+function renderBlendHelperScript() {
+    return `<script>
+    function bdSubmit(field, action, value) {
+      var body = 'field=' + encodeURIComponent(field) + '&action=' + encodeURIComponent(action);
+      if (action === 'save') {
+        body += '&value=' + encodeURIComponent(value || '');
+      }
+      return fetch('/prompt-edit/blend-defaults', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: body,
+      }).then(function (r) {
+        if (!r.ok) {
+          return r.text().then(function (t) { throw new Error(t || ('HTTP ' + r.status)); });
+        }
+        window.location.reload();
+      }).catch(function (err) {
+        alert('Save failed: ' + err.message);
+      });
+    }
+    function bdSave(field) {
+      var el = document.getElementById(field);
+      bdSubmit(field, 'save', el ? el.value : '');
+    }
+    function bdReset(field) {
+      bdSubmit(field, 'reset');
+    }
+  </script>`;
+}
+/**
+ * Renders the blend-mode advanced-settings block (three textareas + helpers).
+ * Used inside the run form (where it sits inside the upload <form> and its
+ * fields are sent on submit) and inside the blend retry form. The textareas
+ * use the SAME `name` and `id` attributes in both contexts; the surrounding
+ * <form>'s `action` decides where they post.
+ */
+function renderBlendAdvancedFields(values) {
+    return `
+  <details class="blend-advanced" data-testid="blend-advanced-details">
+    <summary>Blend mode advanced settings (only used when method = Blend)</summary>
+    <div class="field-block">
+      <label for="blendOverlayPrompt">
+        Step 1 prompt — Overlay JSON
+        <span class="label-hint">(Gemini call that produces drawing instructions)</span>
+      </label>
+      <textarea id="blendOverlayPrompt" name="blendOverlayPrompt" data-testid="blend-overlay-prompt">${esc(values.blendOverlayPrompt)}</textarea>
+      ${renderBlendFieldHelpers('blendOverlayPrompt')}
+    </div>
+    <div class="field-block">
+      <label for="blendRenderPrompt">
+        Step 2 prompt — Blend render
+        <span class="label-hint">(Image-gen call; use {annotations_json} placeholder)</span>
+      </label>
+      <textarea id="blendRenderPrompt" name="blendRenderPrompt" data-testid="blend-render-prompt">${esc(values.blendRenderPrompt)}</textarea>
+      ${renderBlendFieldHelpers('blendRenderPrompt')}
+    </div>
+    <div class="field-block">
+      <label for="blendOverlaySchema">
+        Step 1 response schema (JSON)
+        <span class="label-hint">(Gemini structured-output schema for Step 1)</span>
+      </label>
+      <textarea id="blendOverlaySchema" name="blendOverlaySchema" class="schema" data-testid="blend-overlay-schema">${esc(values.blendOverlaySchema)}</textarea>
+      ${renderBlendFieldHelpers('blendOverlaySchema')}
+    </div>
+  </details>
   `;
 }
 function renderHintFormHtml(input) {
@@ -67,6 +171,11 @@ function renderHintFormHtml(input) {
         ? `<div class="notice ok" data-testid="hint-config-ready">Config ready. GEMINI_API_KEY is set.</div>`
         : `<div class="notice error" data-testid="hint-config-missing">Missing config: ${esc((input.missingKeys ?? []).join(', '))}</div>`;
     const disabled = input.configReady ? '' : ' disabled';
+    const blendValues = {
+        blendOverlayPrompt: input.blendOverlayPrompt ?? default_prompts_1.DEFAULT_HINT_OVERLAY_PROMPT,
+        blendRenderPrompt: input.blendRenderPrompt ?? default_prompts_1.DEFAULT_HINT_BLEND_RENDER_PROMPT,
+        blendOverlaySchema: input.blendOverlaySchema ?? default_prompts_1.DEFAULT_HINT_OVERLAY_SCHEMA_JSON,
+    };
     return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -74,6 +183,7 @@ function renderHintFormHtml(input) {
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Hint Annotator</title>
   <style>${baseStyles()}</style>
+  ${renderBlendHelperScript()}
 </head>
 <body>
   <h1>Hint Annotator</h1>
@@ -109,6 +219,8 @@ function renderHintFormHtml(input) {
         <div class="method-desc">Two-step: JSON reasoning + image generation with specific instructions. Best-looking but slowest.</div>
       </div>
     </div>
+
+    ${renderBlendAdvancedFields(blendValues)}
 
     <div class="notice warn">Maximum upload size: ${input.maxUploadMb} MB.</div>
 
@@ -172,6 +284,26 @@ function renderHintResultsHtml(record) {
     const methodLabel = result.method === 'overlay' ? 'Canvas Overlay' :
         result.method === 'image-gen' ? 'Image Generation' :
             result.method === 'blend' ? 'Blend' : result.method;
+    // Blend-only retry form. For non-blend results this section is empty so
+    // overlay/image-gen result pages render exactly as before.
+    let blendRetryBlock = '';
+    let blendHelperScript = '';
+    if (result.method === 'blend') {
+        const blendValues = {
+            blendOverlayPrompt: record.blendOverlayPromptUsed ?? default_prompts_1.DEFAULT_HINT_OVERLAY_PROMPT,
+            blendRenderPrompt: record.blendRenderPromptUsed ?? default_prompts_1.DEFAULT_HINT_BLEND_RENDER_PROMPT,
+            blendOverlaySchema: record.blendOverlaySchemaUsed ?? default_prompts_1.DEFAULT_HINT_OVERLAY_SCHEMA_JSON,
+        };
+        blendHelperScript = renderBlendHelperScript();
+        blendRetryBlock = `
+  <h2>Retry with edited blend settings</h2>
+  <p style="font-size: 0.85rem; color: #555;">Edits below apply only to this retry unless you click "Save as default".</p>
+  <form method="POST" action="/hint-runs/${esc(record.id)}/retry-blend" data-testid="blend-retry-form">
+    ${renderBlendAdvancedFields(blendValues)}
+    <button type="submit" data-testid="blend-retry-button">Retry</button>
+  </form>
+    `;
+    }
     return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -179,6 +311,7 @@ function renderHintResultsHtml(record) {
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Hint Results \u2014 ${esc(record.id)}</title>
   <style>${baseStyles()}</style>
+  ${blendHelperScript}
 </head>
 <body>
   <h1>Hint Results</h1>
@@ -208,7 +341,7 @@ function renderHintResultsHtml(record) {
   </div>
 
   <p style="margin-top: 1rem;"><a href="/hint-runs/${esc(record.id)}/result" download="annotated.png" data-testid="hint-download-link">Download annotated image</a></p>
-
+${blendRetryBlock}
   <h2>Logs</h2>
   <pre class="logs" data-testid="hint-run-logs">${esc(renderLogsBlock(record))}</pre>
 </body>

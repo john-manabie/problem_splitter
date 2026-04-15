@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.resetPromptConfig = exports.capturePromptSnapshot = exports.setDeduplicatorPrompt = exports.setAgent2Prompt = exports.setReviewerPrompt = exports.setAgent1Prompt = exports.getPromptConfig = exports.validateCropTargetProfile = exports.V1_ACTIVE_PROFILE = exports.RunBootstrapError = exports.runUploadStep = exports.runCompositionStep = exports.runCropStep = exports.runDeduplicationStep = exports.assembleLocalizationResults = exports.runReviewStep = exports.runSegmentationStep = exports.renderAllSources = exports.bootstrapRun = void 0;
+exports.resetPromptConfig = exports.capturePromptSnapshot = exports.setDeduplicatorPrompt = exports.setAgent2Prompt = exports.setReviewerPrompt = exports.setAgent1Prompt = exports.getPromptConfig = exports.validateCropTargetProfile = exports.V1_ACTIVE_PROFILE = exports.RunBootstrapError = exports.runUploadStep = exports.runCompositionStep = exports.runCropStep = exports.runDeduplicationStep = exports.expandYMaxToNextQuestion = exports.assembleLocalizationResults = exports.runReviewStep = exports.runSegmentationStep = exports.renderAllSources = exports.bootstrapRun = void 0;
 var bootstrap_1 = require("./bootstrap");
 Object.defineProperty(exports, "bootstrapRun", { enumerable: true, get: function () { return bootstrap_1.bootstrapRun; } });
 var render_step_1 = require("./render-step");
@@ -11,6 +11,8 @@ var review_step_1 = require("./review-step");
 Object.defineProperty(exports, "runReviewStep", { enumerable: true, get: function () { return review_step_1.runReviewStep; } });
 var localization_step_1 = require("./localization-step");
 Object.defineProperty(exports, "assembleLocalizationResults", { enumerable: true, get: function () { return localization_step_1.assembleLocalizationResults; } });
+var expand_ymax_1 = require("./expand-ymax");
+Object.defineProperty(exports, "expandYMaxToNextQuestion", { enumerable: true, get: function () { return expand_ymax_1.expandYMaxToNextQuestion; } });
 var deduplication_step_1 = require("./deduplication-step");
 Object.defineProperty(exports, "runDeduplicationStep", { enumerable: true, get: function () { return deduplication_step_1.runDeduplicationStep; } });
 var crop_step_1 = require("./crop-step");

@@ -184,11 +184,18 @@ export async function getHintAnnotations(
     `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent` +
     `?key=${config.apiKey}`;
 
-  const requestBody = buildGeminiHintOverlayRequest(
-    promptText,
-    sourceImagePath,
-    encodeFn,
-  );
+  const requestBody = config.responseSchema !== undefined
+    ? buildGeminiHintOverlayRequest(
+        promptText,
+        sourceImagePath,
+        encodeFn,
+        config.responseSchema,
+      )
+    : buildGeminiHintOverlayRequest(
+        promptText,
+        sourceImagePath,
+        encodeFn,
+      );
   const rawResponse = await httpPost(url, requestBody, {
     'Content-Type': 'application/json',
   });

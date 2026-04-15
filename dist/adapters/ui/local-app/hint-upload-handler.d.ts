@@ -12,6 +12,15 @@ export interface ParsedHintUpload {
     originalFileName: string;
     hintText?: string;
     method: HintAnnotationMethod;
+    /**
+     * Optional blend-mode override fields. Captured for ALL methods (fields are
+     * always present on the form), but the route handler only forwards them to
+     * the runner when method === 'blend'. This keeps overlay/image-gen runs
+     * byte-identical to today.
+     */
+    blendOverlayPrompt?: string;
+    blendRenderPrompt?: string;
+    blendOverlaySchema?: string;
 }
 export declare class HintUploadError extends Error {
     readonly code: string;

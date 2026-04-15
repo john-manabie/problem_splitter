@@ -50,6 +50,13 @@ export declare function setHintOverlayPrompt(prompt: string): void;
  */
 export declare function setHintBlendRenderPrompt(prompt: string): void;
 /**
+ * Updates the blend-mode Step 1 (overlay) Gemini response schema for the
+ * current session. Stored as a JSON-encoded string. Validation that the
+ * payload parses as JSON happens at the route boundary; this setter blindly
+ * stores whatever is given.
+ */
+export declare function setHintOverlaySchema(schemaJson: string): void;
+/**
  * Captures an immutable snapshot of the current prompt state.
  * Called by the orchestrator at run start (bootstrapRun).
  *

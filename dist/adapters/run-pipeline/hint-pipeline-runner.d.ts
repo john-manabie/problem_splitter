@@ -35,6 +35,19 @@ export interface RunHintPipelineInput {
     overlayPromptOverride?: string;
     /** Override the default blend render prompt. */
     blendRenderPromptOverride?: string;
+    /**
+     * Blend-only Step 1 prompt override. Distinct from `overlayPromptOverride`
+     * so that the canvas-overlay method (which shares the underlying adapter)
+     * is not affected when the user edits the blend Step 1 prompt on the run
+     * page. Only consumed by the `blend` branch.
+     */
+    blendOverlayPromptOverride?: string;
+    /**
+     * Blend-only Step 1 response schema override (JSON-encoded string). Parsed
+     * to an object inside the runner; if the JSON is invalid, the runner throws
+     * an Error with a clear message. Only consumed by the `blend` branch.
+     */
+    blendOverlaySchemaOverride?: string;
     onLog?: (event: PipelineLogEvent) => void;
 }
 /** Image generation function signature. */

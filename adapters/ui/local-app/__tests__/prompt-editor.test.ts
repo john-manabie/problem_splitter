@@ -31,6 +31,7 @@ function makeState(overrides: Partial<PromptConfigState> = {}): PromptConfigStat
     hintImageGenPrompt: '',
     hintOverlayPrompt: '',
     hintBlendRenderPrompt: '',
+    hintOverlaySchema: '',
     ...overrides,
   };
 }

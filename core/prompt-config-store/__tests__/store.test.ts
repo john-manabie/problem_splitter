@@ -14,10 +14,17 @@ import {
   setAgent1Prompt,
   setReviewerPrompt,
   setAgent2Prompt,
+  setHintOverlaySchema,
   capturePromptSnapshot,
   resetPromptConfig,
 } from '../store';
-import { DEFAULT_AGENT1_PROMPT, DEFAULT_REVIEWER_PROMPT, DEFAULT_AGENT2_PROMPT } from '../default-prompts';
+import {
+  DEFAULT_AGENT1_PROMPT,
+  DEFAULT_REVIEWER_PROMPT,
+  DEFAULT_AGENT2_PROMPT,
+  DEFAULT_HINT_OVERLAY_SCHEMA_JSON,
+} from '../default-prompts';
+import { GEMINI_HINT_OVERLAY_SCHEMA } from '../../../adapters/hint-annotation/gemini-hint-overlay/schema';
 
 beforeEach(() => {
   resetPromptConfig();
@@ -159,6 +166,42 @@ describe('resetPromptConfig — test utility', () => {
     expect(state.agent1Prompt).toBe(DEFAULT_AGENT1_PROMPT);
     expect(state.reviewerPrompt).toBe(DEFAULT_REVIEWER_PROMPT);
     expect(state.agent2Prompt).toBe(DEFAULT_AGENT2_PROMPT);
+  });
+});
+
+// ── Hint overlay schema (blend-mode Step 1) ──────────────────────────────────
+
+describe('hintOverlaySchema — session field for blend Step 1 schema', () => {
+  it('default state holds the JSON-stringified default schema', () => {
+    expect(getPromptConfig().hintOverlaySchema).toBe(DEFAULT_HINT_OVERLAY_SCHEMA_JSON);
+  });
+
+  it('setHintOverlaySchema stores the value verbatim', () => {
+    setHintOverlaySchema('{ "type": "object" }');
+    expect(getPromptConfig().hintOverlaySchema).toBe('{ "type": "object" }');
+  });
+
+  it('snapshot includes the current hintOverlaySchema', () => {
+    setHintOverlaySchema('{ "marker": true }');
+    const snap = capturePromptSnapshot();
+    expect(snap.hintOverlaySchema).toBe('{ "marker": true }');
+  });
+
+  it('mid-session edit does not change a previously captured snapshot', () => {
+    setHintOverlaySchema('{ "before": 1 }');
+    const snap = capturePromptSnapshot();
+    setHintOverlaySchema('{ "after": 2 }');
+    expect(snap.hintOverlaySchema).toBe('{ "before": 1 }');
+    expect(getPromptConfig().hintOverlaySchema).toBe('{ "after": 2 }');
+  });
+});
+
+// ── Drift guard: core default must match adapter's hardcoded schema ──────────
+
+describe('DEFAULT_HINT_OVERLAY_SCHEMA_JSON — drift guard with adapter constant', () => {
+  it('parses to the exact GEMINI_HINT_OVERLAY_SCHEMA used by the overlay adapter', () => {
+    const parsed = JSON.parse(DEFAULT_HINT_OVERLAY_SCHEMA_JSON);
+    expect(parsed).toEqual(GEMINI_HINT_OVERLAY_SCHEMA);
   });
 });
 

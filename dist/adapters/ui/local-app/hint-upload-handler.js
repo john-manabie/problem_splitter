@@ -94,6 +94,9 @@ function parseHintUpload(req, outputDir) {
         let originalFileName = '';
         let hintText;
         let method = 'overlay'; // default
+        let blendOverlayPrompt;
+        let blendRenderPrompt;
+        let blendOverlaySchema;
         let writeDone;
         let settled = false;
         const cleanup = () => {
@@ -114,6 +117,15 @@ function parseHintUpload(req, outputDir) {
             }
             else if (fieldName === 'method' && VALID_METHODS.has(value)) {
                 method = value;
+            }
+            else if (fieldName === 'blendOverlayPrompt') {
+                blendOverlayPrompt = value;
+            }
+            else if (fieldName === 'blendRenderPrompt') {
+                blendRenderPrompt = value;
+            }
+            else if (fieldName === 'blendOverlaySchema') {
+                blendOverlaySchema = value;
             }
         });
         bb.on('file', (fieldName, file, info) => {
@@ -185,6 +197,9 @@ function parseHintUpload(req, outputDir) {
                     originalFileName,
                     hintText,
                     method,
+                    blendOverlayPrompt,
+                    blendRenderPrompt,
+                    blendOverlaySchema,
                 });
             })
                 .catch(fail);

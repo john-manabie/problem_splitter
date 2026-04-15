@@ -23,6 +23,15 @@ export interface ParsedHintUpload {
   originalFileName: string;
   hintText?: string;
   method: HintAnnotationMethod;
+  /**
+   * Optional blend-mode override fields. Captured for ALL methods (fields are
+   * always present on the form), but the route handler only forwards them to
+   * the runner when method === 'blend'. This keeps overlay/image-gen runs
+   * byte-identical to today.
+   */
+  blendOverlayPrompt?: string;
+  blendRenderPrompt?: string;
+  blendOverlaySchema?: string;
 }
 
 export class HintUploadError extends Error {
@@ -80,6 +89,9 @@ export function parseHintUpload(
     let originalFileName = '';
     let hintText: string | undefined;
     let method: HintAnnotationMethod = 'overlay'; // default
+    let blendOverlayPrompt: string | undefined;
+    let blendRenderPrompt: string | undefined;
+    let blendOverlaySchema: string | undefined;
     let writeDone: Promise<void> | undefined;
     let settled = false;
 
@@ -101,6 +113,12 @@ export function parseHintUpload(
         hintText = value.trim() || undefined;
       } else if (fieldName === 'method' && VALID_METHODS.has(value)) {
         method = value as HintAnnotationMethod;
+      } else if (fieldName === 'blendOverlayPrompt') {
+        blendOverlayPrompt = value;
+      } else if (fieldName === 'blendRenderPrompt') {
+        blendRenderPrompt = value;
+      } else if (fieldName === 'blendOverlaySchema') {
+        blendOverlaySchema = value;
       }
     });
 
@@ -190,6 +208,9 @@ export function parseHintUpload(
             originalFileName,
             hintText,
             method,
+            blendOverlayPrompt,
+            blendRenderPrompt,
+            blendOverlaySchema,
           });
         })
         .catch(fail);

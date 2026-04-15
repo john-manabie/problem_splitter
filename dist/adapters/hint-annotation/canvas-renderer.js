@@ -100,6 +100,8 @@ function drawArc(ctx, center, radius, startAngleDeg, endAngleDeg, w, h) {
     ctx.stroke();
 }
 function drawText(ctx, position, content, w, h) {
+    if (!content)
+        return;
     const x = toPixelX(position[0], w);
     const y = toPixelY(position[1], h);
     const fontSize = Math.max(12, Math.round(Math.min(w, h) / 40));

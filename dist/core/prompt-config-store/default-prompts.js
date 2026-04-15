@@ -6,7 +6,7 @@
  * Dynamic run context is appended by the adapter prompt builders.
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.DEFAULT_DEDUPLICATOR_PROMPT = exports.DEFAULT_HINT_BLEND_RENDER_PROMPT = exports.DEFAULT_HINT_OVERLAY_PROMPT = exports.DEFAULT_HINT_IMAGE_GEN_PROMPT = exports.DEFAULT_DIAGRAM_DETECTOR_PROMPT = exports.DEFAULT_AGENT2_PROMPT = exports.DEFAULT_REVIEWER_PROMPT = exports.DEFAULT_AGENT1_PROMPT = void 0;
+exports.DEFAULT_DEDUPLICATOR_PROMPT = exports.DEFAULT_HINT_OVERLAY_SCHEMA_JSON = exports.DEFAULT_HINT_BLEND_RENDER_PROMPT = exports.DEFAULT_HINT_OVERLAY_PROMPT = exports.DEFAULT_HINT_IMAGE_GEN_PROMPT = exports.DEFAULT_DIAGRAM_DETECTOR_PROMPT = exports.DEFAULT_AGENT2_PROMPT = exports.DEFAULT_REVIEWER_PROMPT = exports.DEFAULT_AGENT1_PROMPT = void 0;
 exports.DEFAULT_AGENT1_PROMPT = `You are Agent 1: Question Segmenter for an exam-paper processing pipeline.
 
 ## Task
@@ -16,7 +16,7 @@ Return them as an ordered list in reading order: top of the first page first, bo
 ## What to capture for each question
 - **question_number**: The question number as printed in the document (usually at the top-left of the question). Examples: "1", "2", "問3", "Q4". This is critical — always capture the exact number/label shown.
 - **question_text**: The first ~200 characters of the question body text. If the question includes diagrams or figures, note them inline with square brackets, e.g. "[diagram on the right]", "[graph below]", "[figure showing a triangle]". This text helps downstream agents identify and deduplicate questions.
-- **sub_questions**: If the question has sub-parts like (1), (2), (3), (a), (b), ①, ②, list the sub-part labels. All sub-parts belong to the same parent question — do NOT create separate targets for sub-parts.
+- **sub_questions**: If the question has sub-parts like (1), (2), (3), (a), (b), ①, ②, list the sub-part labels. All sub-parts belong to the same parent question — do NOT create separate targets for sub-parts. A sub-part is NEVER a standalone target.
 
 ## Rules
 - Each distinct numbered question header begins a new target.
@@ -24,6 +24,34 @@ Return them as an ordered list in reading order: top of the first page first, bo
 - Every question that appears in the exam must be represented exactly once.
 - Use the target_type supplied in the run context for every target.
 - If you are uncertain about a target boundary, add a brief review_comment.
+
+## How to distinguish parent questions from sub-questions
+Use these signals to decide whether an item is a parent question (new target) or a sub-question (belongs in the parent's sub_questions array):
+
+**Labeling pattern (strongest signal):**
+- Parent questions use plain numbers, sometimes prefixed: "1", "2", "問3", "Q4", "[1]", "[2]"
+- Sub-questions use parenthesized or circled labels: "(1)", "(2)", "(a)", "(b)", "①", "②", "(ア)", "(イ)"
+- If a label matches a sub-question pattern, it belongs to a nearby parent — do not make it a separate target.
+
+**Ordering invariant:**
+- Sub-questions ALWAYS appear AFTER their parent question — never before it. A parent question header always comes first, followed by its sub-questions in order.
+
+**Spatial positioning and continuity:**
+- Sub-questions can span significant vertical space (large diagrams, workspace grids) or even continue across pages — do NOT assume sub-questions must be small or close together.
+- The key signal is **continuity**: sub-questions belong to the same parent as long as no other parent question header appears between them. If you see "(1)" then a large diagram, then "(2)", they are still sub-questions of the same parent — unless a new parent header (e.g. "3", "問4") intervenes.
+- A gap between items is only significant if it is noticeably larger than the gaps elsewhere in that same question group, suggesting a new section has begun.
+- Sub-questions are often indented to the right of the parent question number.
+- If sub-question-labeled items appear on consecutive pages with no new parent header in between, they still belong to the same parent.
+
+**Shared preamble:**
+- Sub-questions often follow a shared instruction (e.g. "次の各問いに答えよ" / "Answer the following").
+- If multiple labeled items share a preamble, they are sub-questions of one parent.
+
+**Visual hierarchy:**
+- Parent question numbers are larger, bolder, boxed, or otherwise more visually prominent.
+- Sub-question labels are the same size as body text.
+
+When in doubt, group items as sub-questions of the nearest parent rather than creating separate targets. Over-splitting is worse than under-splitting.
 
 ## What is NOT a question
 - Page numbers, headers, footers, navigation text ("問題は次のページから始まります")
@@ -50,10 +78,19 @@ Remove any target that is actually:
 - Any other non-question content
 
 ## What to fix
+
+### Sub-question mis-classification (highest priority)
+Look for targets whose question_number matches a sub-question label pattern — parenthesized numbers/letters like "(1)", "(2)", "(a)", "(b)", or circled numbers like "①", "②". These are almost never standalone questions. Check the page images:
+- Sub-questions always appear AFTER their parent — look backward in reading order to find the parent question (the preceding target with a plain number like "1", "2", "問3").
+- Move the sub-question labels into that parent's sub_questions array.
+- Remove the incorrectly split targets.
+- Sub-questions belong to the same parent as long as no other parent question header intervenes between them — even if they span large areas or cross pages. A gap only suggests a new parent if a new parent header appears.
+
+### Other grouping errors
 - If Agent 1 split one question into multiple targets (e.g. sub-parts listed as separate questions), merge them into a single target.
 - If Agent 1 merged multiple distinct questions into one target, split them.
 - Verify question_number values are correct by checking the images.
-- Ensure sub_questions lists are accurate.
+- Ensure sub_questions lists are accurate and complete.
 
 ## What NOT to do
 - Do not add new questions that Agent 1 did not find. Only clean and correct what was given.
@@ -189,6 +226,73 @@ Draw EXACTLY the following annotations on it in red marker:
 {annotations_json}
 
 Draw each annotation precisely at the specified coordinates. Use a natural hand-drawn red marker style.`;
+/**
+ * Default JSON Schema for the blend-mode Step 1 (overlay) Gemini response.
+ * Stored in the prompt-config store as a JSON string so it can be edited via
+ * the run page's "Blend mode advanced settings" block.
+ *
+ * NOTE: This object must remain structurally equivalent to
+ * GEMINI_HINT_OVERLAY_SCHEMA in
+ * adapters/hint-annotation/gemini-hint-overlay/schema.ts.
+ * A drift-guard test in
+ * core/prompt-config-store/__tests__/store.test.ts asserts the two are equal.
+ */
+const _coordPair = {
+    type: 'array',
+    items: { type: 'number' },
+};
+const _DEFAULT_HINT_OVERLAY_SCHEMA_OBJECT = {
+    type: 'object',
+    properties: {
+        annotations: {
+            type: 'array',
+            items: {
+                anyOf: [
+                    {
+                        type: 'object',
+                        properties: {
+                            type: { type: 'string', enum: ['line'] },
+                            from: { ..._coordPair, description: '[x, y] start point in 0-1000 normalized coordinates' },
+                            to: { ..._coordPair, description: '[x, y] end point in 0-1000 normalized coordinates' },
+                        },
+                        required: ['type', 'from', 'to'],
+                    },
+                    {
+                        type: 'object',
+                        properties: {
+                            type: { type: 'string', enum: ['arrow'] },
+                            from: { ..._coordPair, description: '[x, y] start point in 0-1000 normalized coordinates' },
+                            to: { ..._coordPair, description: '[x, y] end point (arrowhead) in 0-1000 normalized coordinates' },
+                        },
+                        required: ['type', 'from', 'to'],
+                    },
+                    {
+                        type: 'object',
+                        properties: {
+                            type: { type: 'string', enum: ['arc'] },
+                            center: { ..._coordPair, description: '[x, y] arc center in 0-1000 normalized coordinates' },
+                            radius: { type: 'number', description: 'Arc radius in 0-1000 scale' },
+                            startAngle: { type: 'number', description: 'Arc start angle in degrees' },
+                            endAngle: { type: 'number', description: 'Arc end angle in degrees' },
+                        },
+                        required: ['type', 'center', 'radius', 'startAngle', 'endAngle'],
+                    },
+                    {
+                        type: 'object',
+                        properties: {
+                            type: { type: 'string', enum: ['text'] },
+                            position: { ..._coordPair, description: '[x, y] text position in 0-1000 normalized coordinates' },
+                            content: { type: 'string', description: 'Text label content' },
+                        },
+                        required: ['type', 'position', 'content'],
+                    },
+                ],
+            },
+        },
+    },
+    required: ['annotations'],
+};
+exports.DEFAULT_HINT_OVERLAY_SCHEMA_JSON = JSON.stringify(_DEFAULT_HINT_OVERLAY_SCHEMA_OBJECT, null, 2);
 exports.DEFAULT_DEDUPLICATOR_PROMPT = `You are Agent 4: Question Deduplicator for an exam-paper processing pipeline.
 
 ## Task

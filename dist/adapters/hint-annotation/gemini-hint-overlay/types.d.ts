@@ -6,6 +6,13 @@
 export interface GeminiHintOverlayConfig {
     apiKey: string;
     model?: string;
+    /**
+     * Optional JSON Schema object passed to Gemini as `generationConfig.responseSchema`.
+     * When unset, the adapter falls back to GEMINI_HINT_OVERLAY_SCHEMA (the
+     * hardcoded default). Existing callers that omit this field see byte-identical
+     * request payloads to before this option was added.
+     */
+    responseSchema?: Record<string, unknown>;
 }
 export type HttpPostFn = (url: string, body: unknown, headers: Record<string, string>) => Promise<unknown>;
 export interface LineInstruction {

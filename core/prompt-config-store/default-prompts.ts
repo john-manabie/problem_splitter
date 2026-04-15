@@ -231,6 +231,78 @@ Draw EXACTLY the following annotations on it in red marker:
 
 Draw each annotation precisely at the specified coordinates. Use a natural hand-drawn red marker style.`;
 
+/**
+ * Default JSON Schema for the blend-mode Step 1 (overlay) Gemini response.
+ * Stored in the prompt-config store as a JSON string so it can be edited via
+ * the run page's "Blend mode advanced settings" block.
+ *
+ * NOTE: This object must remain structurally equivalent to
+ * GEMINI_HINT_OVERLAY_SCHEMA in
+ * adapters/hint-annotation/gemini-hint-overlay/schema.ts.
+ * A drift-guard test in
+ * core/prompt-config-store/__tests__/store.test.ts asserts the two are equal.
+ */
+const _coordPair = {
+  type: 'array',
+  items: { type: 'number' },
+};
+const _DEFAULT_HINT_OVERLAY_SCHEMA_OBJECT = {
+  type: 'object',
+  properties: {
+    annotations: {
+      type: 'array',
+      items: {
+        anyOf: [
+          {
+            type: 'object',
+            properties: {
+              type: { type: 'string', enum: ['line'] },
+              from: { ..._coordPair, description: '[x, y] start point in 0-1000 normalized coordinates' },
+              to: { ..._coordPair, description: '[x, y] end point in 0-1000 normalized coordinates' },
+            },
+            required: ['type', 'from', 'to'],
+          },
+          {
+            type: 'object',
+            properties: {
+              type: { type: 'string', enum: ['arrow'] },
+              from: { ..._coordPair, description: '[x, y] start point in 0-1000 normalized coordinates' },
+              to: { ..._coordPair, description: '[x, y] end point (arrowhead) in 0-1000 normalized coordinates' },
+            },
+            required: ['type', 'from', 'to'],
+          },
+          {
+            type: 'object',
+            properties: {
+              type: { type: 'string', enum: ['arc'] },
+              center: { ..._coordPair, description: '[x, y] arc center in 0-1000 normalized coordinates' },
+              radius: { type: 'number', description: 'Arc radius in 0-1000 scale' },
+              startAngle: { type: 'number', description: 'Arc start angle in degrees' },
+              endAngle: { type: 'number', description: 'Arc end angle in degrees' },
+            },
+            required: ['type', 'center', 'radius', 'startAngle', 'endAngle'],
+          },
+          {
+            type: 'object',
+            properties: {
+              type: { type: 'string', enum: ['text'] },
+              position: { ..._coordPair, description: '[x, y] text position in 0-1000 normalized coordinates' },
+              content: { type: 'string', description: 'Text label content' },
+            },
+            required: ['type', 'position', 'content'],
+          },
+        ],
+      },
+    },
+  },
+  required: ['annotations'],
+};
+export const DEFAULT_HINT_OVERLAY_SCHEMA_JSON: string = JSON.stringify(
+  _DEFAULT_HINT_OVERLAY_SCHEMA_OBJECT,
+  null,
+  2,
+);
+
 export const DEFAULT_DEDUPLICATOR_PROMPT = `You are Agent 4: Question Deduplicator for an exam-paper processing pipeline.
 
 ## Task

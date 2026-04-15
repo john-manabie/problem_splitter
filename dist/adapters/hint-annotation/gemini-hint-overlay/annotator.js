@@ -96,6 +96,9 @@ function unwrapGeminiOverlayResponse(raw) {
 // ---------------------------------------------------------------------------
 // Response parser
 // ---------------------------------------------------------------------------
+function isCoordPair(v) {
+    return Array.isArray(v) && v.length >= 2 && typeof v[0] === 'number' && typeof v[1] === 'number';
+}
 function parseAnnotations(parsed) {
     if (typeof parsed !== 'object' || parsed === null) {
         throw new Error('Gemini overlay response is not an object');
@@ -109,10 +112,20 @@ function parseAnnotations(parsed) {
         if (typeof a !== 'object' || a === null)
             return false;
         const item = a;
-        return (item['type'] === 'line' ||
-            item['type'] === 'arrow' ||
-            item['type'] === 'arc' ||
-            item['type'] === 'text');
+        switch (item['type']) {
+            case 'line':
+            case 'arrow':
+                return isCoordPair(item['from']) && isCoordPair(item['to']);
+            case 'arc':
+                return (isCoordPair(item['center']) &&
+                    typeof item['radius'] === 'number' &&
+                    typeof item['startAngle'] === 'number' &&
+                    typeof item['endAngle'] === 'number');
+            case 'text':
+                return isCoordPair(item['position']) && typeof item['content'] === 'string';
+            default:
+                return false;
+        }
     });
 }
 // ---------------------------------------------------------------------------
@@ -131,7 +144,9 @@ async function getHintAnnotations(sourceImagePath, promptText, config, httpPost 
     const model = config.model ?? exports.DEFAULT_HINT_OVERLAY_MODEL;
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent` +
         `?key=${config.apiKey}`;
-    const requestBody = buildGeminiHintOverlayRequest(promptText, sourceImagePath, encodeFn);
+    const requestBody = config.responseSchema !== undefined
+        ? buildGeminiHintOverlayRequest(promptText, sourceImagePath, encodeFn, config.responseSchema)
+        : buildGeminiHintOverlayRequest(promptText, sourceImagePath, encodeFn);
     const rawResponse = await httpPost(url, requestBody, {
         'Content-Type': 'application/json',
     });

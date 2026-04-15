@@ -51,6 +51,7 @@ const gemini_deduplicator_1 = require("../deduplication/gemini-deduplicator");
 const google_drive_1 = require("../upload/google-drive");
 const image_processing_1 = require("../image-processing");
 const run_orchestrator_1 = require("../../core/run-orchestrator");
+const validation_1 = require("../../core/segmentation-contract/validation");
 const summary_1 = require("../../core/run-summary/summary");
 const page_windows_1 = require("./page-windows");
 function emit(onLog, stage, message) {
@@ -165,6 +166,11 @@ async function runFullPipeline(input, deps = {}) {
             corrected: wasCorrected,
             targets: reviewedSegmentation.targets,
         });
+        // Warn if sub-question labels survived as standalone targets after review
+        const subQWarnings = (0, validation_1.detectSuspiciousSubQuestionTargets)(reviewedSegmentation.targets);
+        for (const w of subQWarnings) {
+            emit(input.onLog, 'review', `Chunk ${chunk.chunkIndex} WARNING: ${w.warning}`);
+        }
         // Agent 3: Localize via sliding windows
         emit(input.onLog, 'localization', `Chunk ${chunk.chunkIndex}: building localization windows`);
         const locWindows = (0, page_windows_1.buildLocalizationWindows)(chunk.pages);
@@ -269,6 +275,9 @@ async function runFullPipeline(input, deps = {}) {
             regions: dt.regions,
         }));
     }
+    // Expand y_max to next question boundary (column-aware via midpoint projection)
+    emit(input.onLog, 'localization', 'Expanding y_max to next question boundaries');
+    finalLocalized = (0, run_orchestrator_1.expandYMaxToNextQuestion)(finalLocalized);
     // ---------------------------------------------------------------------------
     // Phase 3: Build summary from final target list
     // ---------------------------------------------------------------------------

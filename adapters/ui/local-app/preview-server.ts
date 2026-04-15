@@ -83,7 +83,13 @@ import {
   setHintImageGenPrompt,
   setHintOverlayPrompt,
   setHintBlendRenderPrompt,
+  setHintOverlaySchema,
 } from '../../../core/prompt-config-store/store';
+import {
+  DEFAULT_HINT_OVERLAY_PROMPT,
+  DEFAULT_HINT_BLEND_RENDER_PROMPT,
+  DEFAULT_HINT_OVERLAY_SCHEMA_JSON,
+} from '../../../core/prompt-config-store/default-prompts';
 import { loadConfig } from '../../config/local-config/loader';
 import { ConfigMissingError, LocalConfig } from '../../config/local-config/types';
 import { runFullPipeline, runDiagramPipeline, runHintPipeline } from '../../run-pipeline';
@@ -101,6 +107,7 @@ const PREVIEW_PORT = process.env['PREVIEW_PORT']
   : 3002;
 const PREVIEW_PATH = '/summary-preview';
 const PROMPT_EDIT_PATH = '/prompt-edit';
+const PROMPT_EDIT_BLEND_DEFAULTS_PATH = '/prompt-edit/blend-defaults';
 const RUN_PATH = '/run';
 const DIAGRAM_RUN_PATH = '/run-diagrams';
 const HINT_RUN_PATH = '/run-hints';
@@ -586,6 +593,58 @@ function createPreviewServer(options: PreviewServerOptions = {}): http.Server {
       return;
     }
 
+    // ── POST /prompt-edit/blend-defaults ──────────────────────────────────
+    // Save / reset a single blend-mode field in the session prompt store.
+    // Called by the run page and blend results page via fetch (see
+    // renderBlendHelperScript in hint-renderer.ts). Returns 200 on success;
+    // the client reloads the originating page to pick up the new value.
+    if (req.method === 'POST' && url.pathname === PROMPT_EDIT_BLEND_DEFAULTS_PATH) {
+      readBody(req).then((rawBody) => {
+        const params = new URLSearchParams(rawBody);
+        const field = params.get('field');
+        const action = params.get('action');
+        const value = params.get('value') ?? '';
+        if (field !== 'blendOverlayPrompt' && field !== 'blendRenderPrompt' && field !== 'blendOverlaySchema') {
+          res.writeHead(400, { 'Content-Type': 'text/plain' });
+          res.end(`Invalid field: ${field}\n`);
+          return;
+        }
+        if (action !== 'save' && action !== 'reset') {
+          res.writeHead(400, { 'Content-Type': 'text/plain' });
+          res.end(`Invalid action: ${action}\n`);
+          return;
+        }
+        // Validate JSON-shape for schema saves before mutating the store.
+        if (action === 'save' && field === 'blendOverlaySchema') {
+          try {
+            const parsed = JSON.parse(value);
+            if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+              throw new Error('Schema must be a JSON object');
+            }
+          } catch (err) {
+            res.writeHead(400, { 'Content-Type': 'text/plain' });
+            res.end(`Invalid schema JSON: ${(err as Error).message}\n`);
+            return;
+          }
+        }
+        // Resolve final value: explicit value on save, hardcoded default on reset.
+        const nextValue = action === 'save'
+          ? value
+          : (field === 'blendOverlayPrompt' ? DEFAULT_HINT_OVERLAY_PROMPT
+            : field === 'blendRenderPrompt' ? DEFAULT_HINT_BLEND_RENDER_PROMPT
+            : DEFAULT_HINT_OVERLAY_SCHEMA_JSON);
+        if (field === 'blendOverlayPrompt') setHintOverlayPrompt(nextValue);
+        else if (field === 'blendRenderPrompt') setHintBlendRenderPrompt(nextValue);
+        else setHintOverlaySchema(nextValue);
+        res.writeHead(200, { 'Content-Type': 'text/plain' });
+        res.end('OK');
+      }).catch(() => {
+        res.writeHead(500, { 'Content-Type': 'text/plain' });
+        res.end('Internal error reading form body.\n');
+      });
+      return;
+    }
+
     // ── GET /run-diagrams ────────────────────────────────────────────────
     if (req.method === 'GET' && url.pathname === DIAGRAM_RUN_PATH) {
       try {
@@ -724,10 +783,14 @@ function createPreviewServer(options: PreviewServerOptions = {}): http.Server {
     if (req.method === 'GET' && url.pathname === HINT_RUN_PATH) {
       try {
         const loaded = loadConfigForForm(loadConfigFn);
+        const promptState = getPromptConfig();
         writeHtml(res, 200, renderHintFormHtml({
           configReady: loaded.config !== undefined,
           missingKeys: loaded.missingKeys,
           maxUploadMb: MAX_HINT_UPLOAD_BYTES / (1024 * 1024),
+          blendOverlayPrompt: promptState.hintOverlayPrompt,
+          blendRenderPrompt: promptState.hintBlendRenderPrompt,
+          blendOverlaySchema: promptState.hintOverlaySchema,
         }));
       } catch (err) {
         const message = formatUnknownError(err);
@@ -762,6 +825,10 @@ function createPreviewServer(options: PreviewServerOptions = {}): http.Server {
             'hint-runs',
             `hint_${Date.now()}`,
           );
+          // Blend override fields are forwarded ONLY when method === 'blend'.
+          // For overlay/image-gen/all the request payload to the runner is
+          // identical to before this feature was added.
+          const isBlend = upload.method === 'blend';
           const record = createHintRunRecord({
             imageFileName: upload.originalFileName,
             imageFilePath: upload.imageFilePath,
@@ -769,6 +836,9 @@ function createPreviewServer(options: PreviewServerOptions = {}): http.Server {
             method: upload.method,
             outputDir: config.OUTPUT_DIR,
             runOutputDir,
+            blendOverlayPromptUsed: isBlend ? upload.blendOverlayPrompt : undefined,
+            blendRenderPromptUsed: isBlend ? upload.blendRenderPrompt : undefined,
+            blendOverlaySchemaUsed: isBlend ? upload.blendOverlaySchema : undefined,
           });
           appendHintRunLog(
             record.id,
@@ -799,6 +869,12 @@ function createPreviewServer(options: PreviewServerOptions = {}): http.Server {
                 config,
                 method: upload.method,
                 hintText: upload.hintText,
+                ...(isBlend && upload.blendOverlayPrompt !== undefined
+                  ? { blendOverlayPromptOverride: upload.blendOverlayPrompt } : {}),
+                ...(isBlend && upload.blendRenderPrompt !== undefined
+                  ? { blendRenderPromptOverride: upload.blendRenderPrompt } : {}),
+                ...(isBlend && upload.blendOverlaySchema !== undefined
+                  ? { blendOverlaySchemaOverride: upload.blendOverlaySchema } : {}),
               },
               runHintPipelineFn,
             );
@@ -866,6 +942,93 @@ function createPreviewServer(options: PreviewServerOptions = {}): http.Server {
         return;
       }
       writePng(res, record.imageFilePath);
+      return;
+    }
+
+    // ── POST /hint-runs/:id/retry-blend ──────────────────────────────────
+    // Re-run blend mode on an existing hint run's source image with new
+    // prompt/schema overrides parsed from the form body. Always creates a NEW
+    // hint-run-id so prior history is preserved. Idempotent failure paths:
+    // 404 if record / source image is missing; 400 on invalid schema JSON.
+    const retryBlendMatch = url.pathname.match(/^\/hint-runs\/([^/]+)\/retry-blend$/);
+    if (req.method === 'POST' && retryBlendMatch) {
+      const sourceRecord = getHintRunRecord(retryBlendMatch[1]);
+      if (
+        !sourceRecord ||
+        !sourceRecord.imageFilePath ||
+        !fs.existsSync(sourceRecord.imageFilePath)
+      ) {
+        writeHtml(res, 404, renderHintErrorHtml('Source Not Found', `Cannot retry — original source image missing for ${retryBlendMatch[1]}.`));
+        return;
+      }
+      let config: LocalConfig;
+      try {
+        config = loadConfigFn();
+      } catch (err) {
+        if (err instanceof ConfigMissingError) {
+          writeHtml(res, 400, renderHintErrorHtml(
+            'Config Missing',
+            `Missing config: ${err.missingKeys.join(', ')}`,
+          ));
+          return;
+        }
+        const message = formatUnknownError(err);
+        writeHtml(res, 500, renderHintErrorHtml('Config Error', message));
+        return;
+      }
+      readBody(req).then((rawBody) => {
+        const params = new URLSearchParams(rawBody);
+        const blendOverlayPrompt = params.get('blendOverlayPrompt') ?? '';
+        const blendRenderPrompt = params.get('blendRenderPrompt') ?? '';
+        const blendOverlaySchema = params.get('blendOverlaySchema') ?? '';
+        // Light schema sanity check before kicking off a run.
+        if (blendOverlaySchema.trim().length > 0) {
+          try {
+            const parsed = JSON.parse(blendOverlaySchema);
+            if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+              throw new Error('Schema must be a JSON object');
+            }
+          } catch (err) {
+            writeHtml(res, 400, renderHintErrorHtml('Invalid Schema', `Schema JSON did not parse: ${(err as Error).message}`));
+            return;
+          }
+        }
+        const runOutputDir = path.join(
+          config.OUTPUT_DIR,
+          'hint-runs',
+          `hint_${Date.now()}`,
+        );
+        const newRecord = createHintRunRecord({
+          imageFileName: sourceRecord.imageFileName,
+          imageFilePath: sourceRecord.imageFilePath,
+          hintText: sourceRecord.hintText,
+          method: 'blend',
+          outputDir: config.OUTPUT_DIR,
+          runOutputDir,
+          blendOverlayPromptUsed: blendOverlayPrompt,
+          blendRenderPromptUsed: blendRenderPrompt,
+          blendOverlaySchemaUsed: blendOverlaySchema,
+        });
+        appendHintRunLog(newRecord.id, 'upload', `Retry from ${sourceRecord.id}`);
+        startHintRun(
+          newRecord.id,
+          {
+            sourceImagePath: sourceRecord.imageFilePath!,
+            outputDir: runOutputDir,
+            config,
+            method: 'blend',
+            hintText: sourceRecord.hintText,
+            blendOverlayPromptOverride: blendOverlayPrompt,
+            blendRenderPromptOverride: blendRenderPrompt,
+            blendOverlaySchemaOverride: blendOverlaySchema,
+          },
+          runHintPipelineFn,
+        );
+        redirect(res, `/hint-runs/${newRecord.id}`);
+      }).catch(() => {
+        res.writeHead(500, { 'Content-Type': 'text/plain' });
+        res.end('Internal error reading form body.\n');
+      });
       return;
     }
 

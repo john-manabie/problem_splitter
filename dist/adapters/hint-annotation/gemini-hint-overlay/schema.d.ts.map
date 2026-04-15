@@ -1,1 +1,1 @@
-{"version":3,"file":"schema.d.ts","sourceRoot":"","sources":["../../../../adapters/hint-annotation/gemini-hint-overlay/schema.ts"],"names":[],"mappings":"AAAA;;;;;GAKG;AAEH,eAAO,MAAM,0BAA0B,EAAE,MAAM,CAAC,MAAM,EAAE,OAAO,CAsD9D,CAAC"}
+{"version":3,"file":"schema.d.ts","sourceRoot":"","sources":["../../../../adapters/hint-annotation/gemini-hint-overlay/schema.ts"],"names":[],"mappings":"AAAA;;;;;GAKG;AAiDH,eAAO,MAAM,0BAA0B,EAAE,MAAM,CAAC,MAAM,EAAE,OAAO,CAW9D,CAAC"}

@@ -83,6 +83,16 @@ export interface LocalHintRunRecord {
     result?: HintPipelineResult;
     allResults?: Partial<Record<HintAnnotationMethod, HintPipelineResult>>;
     error?: string;
+    /**
+     * Blend-mode Step 1 prompt used for this run (if any). Captured at run start
+     * so the blend results page can pre-fill the retry form with the same values
+     * the user submitted, even after the session store changes.
+     */
+    blendOverlayPromptUsed?: string;
+    /** Blend-mode Step 2 prompt used for this run (if any). */
+    blendRenderPromptUsed?: string;
+    /** Blend-mode Step 1 schema (JSON string) used for this run (if any). */
+    blendOverlaySchemaUsed?: string;
 }
 export declare function createHintRunRecord(input: {
     imageFileName?: string;
@@ -91,6 +101,9 @@ export declare function createHintRunRecord(input: {
     method?: HintAnnotationMethod;
     outputDir?: string;
     runOutputDir?: string;
+    blendOverlayPromptUsed?: string;
+    blendRenderPromptUsed?: string;
+    blendOverlaySchemaUsed?: string;
 }): LocalHintRunRecord;
 export declare function getHintRunRecord(id: string): LocalHintRunRecord | undefined;
 export declare function appendHintRunLog(id: string, stage: string, message: string, timestamp?: string): void;

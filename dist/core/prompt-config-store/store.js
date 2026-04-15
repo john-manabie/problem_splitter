@@ -21,6 +21,7 @@ exports.setDeduplicatorPrompt = setDeduplicatorPrompt;
 exports.setHintImageGenPrompt = setHintImageGenPrompt;
 exports.setHintOverlayPrompt = setHintOverlayPrompt;
 exports.setHintBlendRenderPrompt = setHintBlendRenderPrompt;
+exports.setHintOverlaySchema = setHintOverlaySchema;
 exports.capturePromptSnapshot = capturePromptSnapshot;
 exports.resetPromptConfig = resetPromptConfig;
 const default_prompts_1 = require("./default-prompts");
@@ -36,6 +37,7 @@ const DEFAULT_STATE = {
     hintImageGenPrompt: default_prompts_1.DEFAULT_HINT_IMAGE_GEN_PROMPT,
     hintOverlayPrompt: default_prompts_1.DEFAULT_HINT_OVERLAY_PROMPT,
     hintBlendRenderPrompt: default_prompts_1.DEFAULT_HINT_BLEND_RENDER_PROMPT,
+    hintOverlaySchema: default_prompts_1.DEFAULT_HINT_OVERLAY_SCHEMA_JSON,
 };
 /** Live session state — mutable only through the exported setters. */
 let _state = { ...DEFAULT_STATE };
@@ -93,6 +95,15 @@ function setHintBlendRenderPrompt(prompt) {
     _state = { ..._state, hintBlendRenderPrompt: prompt };
 }
 /**
+ * Updates the blend-mode Step 1 (overlay) Gemini response schema for the
+ * current session. Stored as a JSON-encoded string. Validation that the
+ * payload parses as JSON happens at the route boundary; this setter blindly
+ * stores whatever is given.
+ */
+function setHintOverlaySchema(schemaJson) {
+    _state = { ..._state, hintOverlaySchema: schemaJson };
+}
+/**
  * Captures an immutable snapshot of the current prompt state.
  * Called by the orchestrator at run start (bootstrapRun).
  *
@@ -110,6 +121,7 @@ function capturePromptSnapshot() {
         hintImageGenPrompt: _state.hintImageGenPrompt,
         hintOverlayPrompt: _state.hintOverlayPrompt,
         hintBlendRenderPrompt: _state.hintBlendRenderPrompt,
+        hintOverlaySchema: _state.hintOverlaySchema,
         capturedAt: new Date().toISOString(),
     });
 }

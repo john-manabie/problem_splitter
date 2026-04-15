@@ -98,11 +98,31 @@ async function runHintPipeline(input, deps = {}) {
         }
         case 'blend': {
             emit(input.onLog, 'annotate', 'Method: Blend (JSON reasoning + image generation)');
-            // Step 1: Get structured annotations via JSON
-            const overlayPrompt = appendHint(resolvePrompt(input.overlayPromptOverride, default_prompts_1.DEFAULT_HINT_OVERLAY_PROMPT), input.hintText);
+            // Step 1: Get structured annotations via JSON.
+            // Uses blend-specific overrides so that editing these on the run page or
+            // retrying from the blend results page never affects the canvas-overlay
+            // method, even though both methods share `getHintAnnotations` underneath.
+            const overlayPrompt = appendHint(resolvePrompt(input.blendOverlayPromptOverride, default_prompts_1.DEFAULT_HINT_OVERLAY_PROMPT), input.hintText);
+            // Parse the optional schema override here so we surface any JSON errors
+            // before kicking off the network call.
+            const blendStep1Config = { ...apiConfig };
+            if (input.blendOverlaySchemaOverride !== undefined &&
+                input.blendOverlaySchemaOverride.trim().length > 0) {
+                let parsed;
+                try {
+                    parsed = JSON.parse(input.blendOverlaySchemaOverride);
+                }
+                catch (err) {
+                    throw new Error(`Invalid blend overlay schema JSON: ${err.message}`);
+                }
+                if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+                    throw new Error('Invalid blend overlay schema JSON: expected a JSON object');
+                }
+                blendStep1Config.responseSchema = parsed;
+            }
             emit(input.onLog, 'annotate', 'Step 1: Calling Gemini for annotation instructions (JSON)');
             const overlayFn = deps.overlay ?? gemini_hint_overlay_1.getHintAnnotations;
-            const overlayResult = await overlayFn(input.sourceImagePath, overlayPrompt, apiConfig);
+            const overlayResult = await overlayFn(input.sourceImagePath, overlayPrompt, blendStep1Config);
             emit(input.onLog, 'annotate', `Step 1 complete: ${overlayResult.annotations.length} annotation instruction(s)`);
             // Step 2: Feed annotations to image generation model
             const annotationsJson = JSON.stringify(overlayResult.annotations, null, 2);

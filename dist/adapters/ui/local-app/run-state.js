@@ -171,6 +171,9 @@ function createHintRunRecord(input) {
         createdAt: timestamp,
         updatedAt: timestamp,
         logs: [],
+        blendOverlayPromptUsed: input.blendOverlayPromptUsed,
+        blendRenderPromptUsed: input.blendRenderPromptUsed,
+        blendOverlaySchemaUsed: input.blendOverlaySchemaUsed,
     };
     hintRuns.set(record.id, record);
     return record;

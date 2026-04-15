@@ -55,6 +55,19 @@ export interface RunHintPipelineInput {
   overlayPromptOverride?: string;
   /** Override the default blend render prompt. */
   blendRenderPromptOverride?: string;
+  /**
+   * Blend-only Step 1 prompt override. Distinct from `overlayPromptOverride`
+   * so that the canvas-overlay method (which shares the underlying adapter)
+   * is not affected when the user edits the blend Step 1 prompt on the run
+   * page. Only consumed by the `blend` branch.
+   */
+  blendOverlayPromptOverride?: string;
+  /**
+   * Blend-only Step 1 response schema override (JSON-encoded string). Parsed
+   * to an object inside the runner; if the JSON is invalid, the runner throws
+   * an Error with a clear message. Only consumed by the `blend` branch.
+   */
+  blendOverlaySchemaOverride?: string;
   onLog?: (event: PipelineLogEvent) => void;
 }
 
@@ -165,14 +178,37 @@ export async function runHintPipeline(
     case 'blend': {
       emit(input.onLog, 'annotate', 'Method: Blend (JSON reasoning + image generation)');
 
-      // Step 1: Get structured annotations via JSON
+      // Step 1: Get structured annotations via JSON.
+      // Uses blend-specific overrides so that editing these on the run page or
+      // retrying from the blend results page never affects the canvas-overlay
+      // method, even though both methods share `getHintAnnotations` underneath.
       const overlayPrompt = appendHint(
-        resolvePrompt(input.overlayPromptOverride, DEFAULT_HINT_OVERLAY_PROMPT),
+        resolvePrompt(input.blendOverlayPromptOverride, DEFAULT_HINT_OVERLAY_PROMPT),
         input.hintText,
       );
+
+      // Parse the optional schema override here so we surface any JSON errors
+      // before kicking off the network call.
+      const blendStep1Config: GeminiHintOverlayConfig = { ...apiConfig };
+      if (input.blendOverlaySchemaOverride !== undefined &&
+          input.blendOverlaySchemaOverride.trim().length > 0) {
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(input.blendOverlaySchemaOverride);
+        } catch (err) {
+          throw new Error(
+            `Invalid blend overlay schema JSON: ${(err as Error).message}`,
+          );
+        }
+        if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+          throw new Error('Invalid blend overlay schema JSON: expected a JSON object');
+        }
+        blendStep1Config.responseSchema = parsed as Record<string, unknown>;
+      }
+
       emit(input.onLog, 'annotate', 'Step 1: Calling Gemini for annotation instructions (JSON)');
       const overlayFn = deps.overlay ?? getHintAnnotations;
-      const overlayResult = await overlayFn(input.sourceImagePath, overlayPrompt, apiConfig);
+      const overlayResult = await overlayFn(input.sourceImagePath, overlayPrompt, blendStep1Config);
       emit(
         input.onLog,
         'annotate',

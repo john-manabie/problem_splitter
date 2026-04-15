@@ -13,6 +13,14 @@ export declare function renderHintFormHtml(input: {
     configReady: boolean;
     missingKeys?: ReadonlyArray<string>;
     maxUploadMb: number;
+    /**
+     * Optional pre-fill for the blend-mode advanced fields. When omitted, the
+     * built-in defaults from default-prompts.ts are used so existing call sites
+     * (and tests) that pass only the original three fields still work.
+     */
+    blendOverlayPrompt?: string;
+    blendRenderPrompt?: string;
+    blendOverlaySchema?: string;
 }): string;
 export declare function renderHintStatusHtml(record: LocalHintRunRecord): string;
 export declare function renderHintResultsHtml(record: LocalHintRunRecord): string;

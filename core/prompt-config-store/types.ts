@@ -28,6 +28,13 @@ export interface PromptConfigState {
   hintOverlayPrompt: string;
   /** Current Agent H3 (hint blend render) editable instruction block. Empty string means use built-in. */
   hintBlendRenderPrompt: string;
+  /**
+   * Default JSON Schema (as a JSON-encoded string) used by blend-mode Step 1
+   * (overlay) Gemini calls. Stored as a string so it can be shown directly in
+   * the run-page textarea and round-tripped without a parser dependency in this
+   * module. Empty string means use the adapter's hardcoded fallback.
+   */
+  hintOverlaySchema: string;
 }
 
 /**
@@ -51,6 +58,8 @@ export interface PromptSnapshot {
   readonly hintOverlayPrompt: string;
   /** Agent H3 (hint blend render) prompt at run-start time. */
   readonly hintBlendRenderPrompt: string;
+  /** Blend-mode Step 1 response schema (JSON string) at run-start time. */
+  readonly hintOverlaySchema: string;
   /** ISO-8601 timestamp when this snapshot was captured. */
   readonly capturedAt: string;
 }

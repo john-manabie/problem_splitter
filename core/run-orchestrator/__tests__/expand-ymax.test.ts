@@ -4,14 +4,17 @@
  * Unit tests for expandYMaxToNextQuestion.
  *
  * Proves:
- *   - Single-column expansion: y_max extends to next question's y_min - gap.
+ *   - Single-column gap: y_max extended down to next question's y_min - gap.
  *   - Last question on page: y_max extends to 1000 (page bottom).
  *   - Column awareness via midpoint projection: left-column questions
  *     ignore right-column neighbors and vice versa.
  *   - Full-width regions act as boundaries for column questions.
- *   - Never-shrink: y_max only expands, never contracts.
- *   - Multi-page questions: each page's region expanded independently.
- *   - Edge cases: empty input, custom gap, single question.
+ *   - Overlap resolution: if Agent 3 returns bboxes whose y ranges overlap,
+ *     both curr.y_max and next.y_min are set to the midpoint of the overlap
+ *     so the boundary is shared cleanly.
+ *   - Multi-page questions: each page's region clamped independently.
+ *   - Edge cases: empty input, custom gap, single question, pathological
+ *     nested regions.
  */
 
 import { expandYMaxToNextQuestion } from '../expand-ymax';
@@ -168,26 +171,26 @@ describe('expandYMaxToNextQuestion — full-width regions', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Never-shrink invariant
+// Overlap resolution (Agent 3 returns bboxes with overlapping y ranges)
 // ---------------------------------------------------------------------------
 
-describe('expandYMaxToNextQuestion — never-shrink', () => {
-  it('does not shrink y_max when original is already past next question start', () => {
+describe('expandYMaxToNextQuestion — overlap resolution', () => {
+  it('splits overlap at midpoint: q1.y_max and q2.y_min both become the midpoint', () => {
     const input = [
-      // q1 y_max (800) already extends past q2 y_min (500)
+      // q1 y_max (800) overshoots q2's y_min (500) — overlap of 300 units
       makeResult('q1', [{ page: 1, bbox: [100, 0, 800, 1000] }]),
       makeResult('q2', [{ page: 1, bbox: [500, 0, 900, 1000] }]),
     ];
 
     const result = expandYMaxToNextQuestion(input);
 
-    // Expansion would give 500-10=490, but original is 800 → keep 800
-    expect(result[0].regions[0].bbox_1000).toEqual([100, 0, 800, 1000]);
-    // q2 is last → y_max = max(900, 1000) = 1000
-    expect(result[1].regions[0].bbox_1000).toEqual([500, 0, 1000, 1000]);
+    // midpoint(800, 500) = 650 — both sides meet there
+    expect(result[0].regions[0].bbox_1000).toEqual([100, 0, 650, 1000]);
+    // q2.y_min pushed down to the same midpoint; q2 is last → y_max extended to 1000
+    expect(result[1].regions[0].bbox_1000).toEqual([650, 0, 1000, 1000]);
   });
 
-  it('does not shrink y_max already at 1000', () => {
+  it('handles pathological q1 covering the whole page with q2 nested inside', () => {
     const input = [
       makeResult('q1', [{ page: 1, bbox: [100, 0, 1000, 1000] }]),
       makeResult('q2', [{ page: 1, bbox: [500, 0, 900, 1000] }]),
@@ -195,8 +198,62 @@ describe('expandYMaxToNextQuestion — never-shrink', () => {
 
     const result = expandYMaxToNextQuestion(input);
 
-    // q1 y_max already at 1000, expansion would give 490 → keep 1000
-    expect(result[0].regions[0].bbox_1000).toEqual([100, 0, 1000, 1000]);
+    // midpoint(1000, 500) = 750 — q1.y_max pulled up, q2.y_min pushed down.
+    // q2 has no region below it in the same column → y_max extends to 1000.
+    expect(result[0].regions[0].bbox_1000).toEqual([100, 0, 750, 1000]);
+    expect(result[1].regions[0].bbox_1000).toEqual([750, 0, 1000, 1000]);
+  });
+
+  it('resolves 3 stacked questions whose y ranges each overlap the next (real-world case)', () => {
+    // Real Agent 3 output from the production bug: each y_min falls inside
+    // the previous region's y_max, producing crops where the tail of one
+    // question bled into the top of the next.
+    const input = [
+      makeResult('q1', [{ page: 1, bbox: [151, 110, 356, 888] }]),
+      makeResult('q2', [{ page: 1, bbox: [312, 110, 554, 888] }]),
+      makeResult('q3', [{ page: 1, bbox: [515, 110, 699, 888] }]),
+    ];
+
+    const result = expandYMaxToNextQuestion(input);
+
+    // Boundaries are clean midpoints: 334 between q1/q2, 535 between q2/q3.
+    // q1.y_max = round((356+312)/2) = 334
+    expect(result[0].regions[0].bbox_1000).toEqual([151, 110, 334, 888]);
+    // q2.y_min = 334 (matches q1.y_max); q2.y_max = round((554+515)/2) = 535
+    expect(result[1].regions[0].bbox_1000).toEqual([334, 110, 535, 888]);
+    // q3.y_min = 535 (matches q2.y_max); q3 is last → y_max = 1000
+    expect(result[2].regions[0].bbox_1000).toEqual([535, 110, 1000, 888]);
+  });
+
+  it('does not modify y_min when regions above and below have a proper gap', () => {
+    // Baseline: confirm y_min is left alone in the normal (non-overlap) case.
+    const input = [
+      makeResult('q1', [{ page: 1, bbox: [100, 0, 400, 1000] }]),
+      makeResult('q2', [{ page: 1, bbox: [450, 0, 700, 1000] }]),
+      makeResult('q3', [{ page: 1, bbox: [750, 0, 900, 1000] }]),
+    ];
+
+    const result = expandYMaxToNextQuestion(input);
+
+    // y_min on every region stays at its original value
+    expect(result[0].regions[0].bbox_1000[0]).toBe(100);
+    expect(result[1].regions[0].bbox_1000[0]).toBe(450);
+    expect(result[2].regions[0].bbox_1000[0]).toBe(750);
+  });
+
+  it('overlap across different columns is ignored', () => {
+    // Left-column q1 and right-column q2 have overlapping y ranges but live
+    // in different columns — neither should see the other as a neighbor.
+    const input = [
+      makeResult('q1', [{ page: 1, bbox: [100, 0, 500, 480] }]),
+      makeResult('q2', [{ page: 1, bbox: [400, 520, 800, 1000] }]),
+    ];
+
+    const result = expandYMaxToNextQuestion(input);
+
+    // Both are last in their own column → y_max = 1000, y_min unchanged
+    expect(result[0].regions[0].bbox_1000).toEqual([100, 0, 1000, 480]);
+    expect(result[1].regions[0].bbox_1000).toEqual([400, 520, 1000, 1000]);
   });
 });
 

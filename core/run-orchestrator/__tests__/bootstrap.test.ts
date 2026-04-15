@@ -54,6 +54,7 @@ describe('bootstrapRun — run context creation', () => {
       hintImageGenPrompt: '',
       hintOverlayPrompt: '',
       hintBlendRenderPrompt: '',
+      hintOverlaySchema: '',
       capturedAt: '2024-01-01T00:00:00.000Z',
     };
     const ctx = bootstrapRun(makeRequest({ promptSnapshot }));
