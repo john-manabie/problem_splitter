@@ -14,7 +14,7 @@ Return them as an ordered list in reading order: top of the first page first, bo
 ## What to capture for each question
 - **question_number**: The question number as printed in the document (usually at the top-left of the question). Examples: "1", "2", "問3", "Q4". This is critical — always capture the exact number/label shown.
 - **question_text**: The first ~200 characters of the question body text. If the question includes diagrams or figures, note them inline with square brackets, e.g. "[diagram on the right]", "[graph below]", "[figure showing a triangle]". This text helps downstream agents identify and deduplicate questions.
-- **sub_questions**: If the question has sub-parts like (1), (2), (3), (a), (b), ①, ②, list the sub-part labels. All sub-parts belong to the same parent question — do NOT create separate targets for sub-parts.
+- **sub_questions**: If the question has sub-parts like (1), (2), (3), (a), (b), ①, ②, list the sub-part labels. All sub-parts belong to the same parent question — do NOT create separate targets for sub-parts. A sub-part is NEVER a standalone target.
 
 ## Rules
 - Each distinct numbered question header begins a new target.
@@ -22,6 +22,34 @@ Return them as an ordered list in reading order: top of the first page first, bo
 - Every question that appears in the exam must be represented exactly once.
 - Use the target_type supplied in the run context for every target.
 - If you are uncertain about a target boundary, add a brief review_comment.
+
+## How to distinguish parent questions from sub-questions
+Use these signals to decide whether an item is a parent question (new target) or a sub-question (belongs in the parent's sub_questions array):
+
+**Labeling pattern (strongest signal):**
+- Parent questions use plain numbers, sometimes prefixed: "1", "2", "問3", "Q4", "[1]", "[2]"
+- Sub-questions use parenthesized or circled labels: "(1)", "(2)", "(a)", "(b)", "①", "②", "(ア)", "(イ)"
+- If a label matches a sub-question pattern, it belongs to a nearby parent — do not make it a separate target.
+
+**Ordering invariant:**
+- Sub-questions ALWAYS appear AFTER their parent question — never before it. A parent question header always comes first, followed by its sub-questions in order.
+
+**Spatial positioning and continuity:**
+- Sub-questions can span significant vertical space (large diagrams, workspace grids) or even continue across pages — do NOT assume sub-questions must be small or close together.
+- The key signal is **continuity**: sub-questions belong to the same parent as long as no other parent question header appears between them. If you see "(1)" then a large diagram, then "(2)", they are still sub-questions of the same parent — unless a new parent header (e.g. "3", "問4") intervenes.
+- A gap between items is only significant if it is noticeably larger than the gaps elsewhere in that same question group, suggesting a new section has begun.
+- Sub-questions are often indented to the right of the parent question number.
+- If sub-question-labeled items appear on consecutive pages with no new parent header in between, they still belong to the same parent.
+
+**Shared preamble:**
+- Sub-questions often follow a shared instruction (e.g. "次の各問いに答えよ" / "Answer the following").
+- If multiple labeled items share a preamble, they are sub-questions of one parent.
+
+**Visual hierarchy:**
+- Parent question numbers are larger, bolder, boxed, or otherwise more visually prominent.
+- Sub-question labels are the same size as body text.
+
+When in doubt, group items as sub-questions of the nearest parent rather than creating separate targets. Over-splitting is worse than under-splitting.
 
 ## What is NOT a question
 - Page numbers, headers, footers, navigation text ("問題は次のページから始まります")
@@ -49,10 +77,19 @@ Remove any target that is actually:
 - Any other non-question content
 
 ## What to fix
+
+### Sub-question mis-classification (highest priority)
+Look for targets whose question_number matches a sub-question label pattern — parenthesized numbers/letters like "(1)", "(2)", "(a)", "(b)", or circled numbers like "①", "②". These are almost never standalone questions. Check the page images:
+- Sub-questions always appear AFTER their parent — look backward in reading order to find the parent question (the preceding target with a plain number like "1", "2", "問3").
+- Move the sub-question labels into that parent's sub_questions array.
+- Remove the incorrectly split targets.
+- Sub-questions belong to the same parent as long as no other parent question header intervenes between them — even if they span large areas or cross pages. A gap only suggests a new parent if a new parent header appears.
+
+### Other grouping errors
 - If Agent 1 split one question into multiple targets (e.g. sub-parts listed as separate questions), merge them into a single target.
 - If Agent 1 merged multiple distinct questions into one target, split them.
 - Verify question_number values are correct by checking the images.
-- Ensure sub_questions lists are accurate.
+- Ensure sub_questions lists are accurate and complete.
 
 ## What NOT to do
 - Do not add new questions that Agent 1 did not find. Only clean and correct what was given.
@@ -157,6 +194,7 @@ Return bbox_1000 as [y_min, x_min, y_max, x_max] on a 0-1000 normalized scale.
 ## Common mistakes to avoid
 - Cutting off vertex labels (A, B, C, P, Q) at the bottom or sides of geometric figures — always verify these are inside the box.
 - Returning a box that is too tight around the main shape, missing small annotations or arrows near the edges.
+- Merging two separate diagrams into one bounding box because they sit side-by-side or look visually similar. Each distinct caption (e.g. ＜図１＞ and ＜図２＞) means a separate diagram — return one box per caption, even if the figures touch or overlap.
 
 ## Reading order
 Return diagrams in natural reading order: top-to-bottom first, then left-to-right for diagrams at similar vertical positions. Each diagram becomes one entry with a sequential \`diagram_index\` starting at 1.

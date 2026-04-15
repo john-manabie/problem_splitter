@@ -161,6 +161,7 @@ function drawText(
   w: number,
   h: number,
 ): void {
+  if (!content) return;
   const x = toPixelX(position[0], w);
   const y = toPixelY(position[1], h);
   const fontSize = Math.max(12, Math.round(Math.min(w, h) / 40));

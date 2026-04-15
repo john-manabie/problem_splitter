@@ -8,7 +8,7 @@
  * drawing instructions (lines, arrows, arcs, text) in bbox_1000 coordinates.
  */
 import type { GeminiHintOverlayConfig, HttpPostFn, HintOverlayResult } from './types';
-export declare const DEFAULT_HINT_OVERLAY_MODEL = "gemini-2.5-flash-preview";
+export declare const DEFAULT_HINT_OVERLAY_MODEL = "gemini-3.1-flash-lite-preview";
 export declare function encodeImageAsBase64(imagePath: string): string;
 export declare function buildGeminiHintOverlayRequest(promptText: string, imagePath: string, encodeFn?: (path: string) => string, responseSchema?: Record<string, unknown>): Record<string, unknown>;
 export declare function unwrapGeminiOverlayResponse(raw: unknown): unknown;

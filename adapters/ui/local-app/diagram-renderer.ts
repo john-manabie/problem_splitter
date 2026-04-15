@@ -157,7 +157,7 @@ export function renderDiagramResultsHtml(record: LocalDiagramRunRecord): string 
         <div class="crop-card" data-testid="diagram-crop-card">
           <img src="${previewUrl}" alt="Diagram ${diagram.diagram_index}">
           <div class="caption">#${diagram.diagram_index}${labelText}</div>
-          <div class="caption"><a href="${previewUrl}" download>Download</a></div>
+          <div class="caption"><a href="${previewUrl}?dl" download="crop_${diagram.diagram_index}.png">Download</a></div>
         </div>
       `);
     } else {

@@ -13,6 +13,8 @@
 import {
   validateSegmentationResult,
   validateSegmentationTarget,
+  detectSubQuestionLabelPattern,
+  detectSuspiciousSubQuestionTargets,
 } from '../validation';
 
 // ---------------------------------------------------------------------------
@@ -190,5 +192,130 @@ describe('validateSegmentationResult', () => {
     };
     const result = validateSegmentationResult(withComment);
     expect(result.targets[0].review_comment).toBe('Unclear boundary near footer');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// detectSubQuestionLabelPattern
+// ---------------------------------------------------------------------------
+
+describe('detectSubQuestionLabelPattern', () => {
+  it.each([
+    ['(1)', true],
+    ['(2)', true],
+    ['(12)', true],
+    ['(a)', true],
+    ['(b)', true],
+    ['(i)', true],
+    ['(ii)', true],
+    ['(A)', true],
+    ['(ア)', true],
+    ['(イ)', true],
+    ['(あ)', true],
+    ['①', true],
+    ['②', true],
+    ['⑳', true],
+  ])('returns true for sub-question label %s', (input, expected) => {
+    expect(detectSubQuestionLabelPattern(input)).toBe(expected);
+  });
+
+  it.each([
+    ['1', false],
+    ['2', false],
+    ['10', false],
+    ['問3', false],
+    ['Q4', false],
+    ['[1]', false],
+    ['2(a)', false],
+    ['', false],
+    ['Question 1', false],
+  ])('returns false for parent-like label %s', (input, expected) => {
+    expect(detectSubQuestionLabelPattern(input)).toBe(expected);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// detectSuspiciousSubQuestionTargets
+// ---------------------------------------------------------------------------
+
+describe('detectSuspiciousSubQuestionTargets', () => {
+  function makeTarget(id: string, questionNumber: string) {
+    return {
+      target_id: id,
+      target_type: 'question',
+      question_number: questionNumber,
+    };
+  }
+
+  it('flags sub-question labels that appear as standalone targets', () => {
+    const targets = [
+      makeTarget('q_0001', '2'),
+      makeTarget('q_0002', '(1)'),
+      makeTarget('q_0003', '(2)'),
+    ];
+    const warnings = detectSuspiciousSubQuestionTargets(targets);
+    expect(warnings).toHaveLength(2);
+    expect(warnings[0].targetIndex).toBe(1);
+    expect(warnings[0].suggestedParentQuestionNumber).toBe('2');
+    expect(warnings[0].suggestedParentIndex).toBe(0);
+    expect(warnings[1].targetIndex).toBe(2);
+    expect(warnings[1].suggestedParentQuestionNumber).toBe('2');
+  });
+
+  it('returns no warnings when all targets are parent-like', () => {
+    const targets = [
+      makeTarget('q_0001', '1'),
+      makeTarget('q_0002', '2'),
+      makeTarget('q_0003', '3'),
+    ];
+    expect(detectSuspiciousSubQuestionTargets(targets)).toHaveLength(0);
+  });
+
+  it('warns with no parent when sub-question labels have no preceding parent', () => {
+    const targets = [
+      makeTarget('q_0001', '(1)'),
+      makeTarget('q_0002', '(2)'),
+    ];
+    const warnings = detectSuspiciousSubQuestionTargets(targets);
+    expect(warnings).toHaveLength(2);
+    expect(warnings[0].suggestedParentIndex).toBeUndefined();
+    expect(warnings[0].suggestedParentQuestionNumber).toBeUndefined();
+  });
+
+  it('assigns correct parents in a mixed target list', () => {
+    const targets = [
+      makeTarget('q_0001', '1'),
+      makeTarget('q_0002', '(1)'),
+      makeTarget('q_0003', '2'),
+      makeTarget('q_0004', '(a)'),
+      makeTarget('q_0005', '(b)'),
+    ];
+    const warnings = detectSuspiciousSubQuestionTargets(targets);
+    expect(warnings).toHaveLength(3);
+    // (1) → parent "1"
+    expect(warnings[0].targetIndex).toBe(1);
+    expect(warnings[0].suggestedParentQuestionNumber).toBe('1');
+    // (a) → parent "2"
+    expect(warnings[1].targetIndex).toBe(3);
+    expect(warnings[1].suggestedParentQuestionNumber).toBe('2');
+    // (b) → parent "2"
+    expect(warnings[2].targetIndex).toBe(4);
+    expect(warnings[2].suggestedParentQuestionNumber).toBe('2');
+  });
+
+  it('returns empty array for empty target list', () => {
+    expect(detectSuspiciousSubQuestionTargets([])).toHaveLength(0);
+  });
+
+  it('does not flag targets with properly structured sub_questions', () => {
+    const targets = [
+      {
+        target_id: 'q_0001',
+        target_type: 'question',
+        question_number: '1',
+        sub_questions: ['(1)', '(2)', '(3)'],
+      },
+    ];
+    expect(detectSuspiciousSubQuestionTargets(targets)).toHaveLength(0);
   });
 });

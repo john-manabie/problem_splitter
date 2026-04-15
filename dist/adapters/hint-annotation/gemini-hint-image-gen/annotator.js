@@ -78,16 +78,24 @@ function unwrapGeminiImageResponse(raw) {
         throw new Error('Gemini response candidate missing content.parts');
     }
     const parts = content['parts'];
-    // Look for a part with inline_data containing an image
+    // Look for a part with inline image data. Gemini's REST v1beta response
+    // uses camelCase (`inlineData`, `mimeType`) even though the request body
+    // accepts snake_case (`inline_data`, `mime_type`). Check both so we match
+    // the real API response and any snake_case test fixtures.
     for (const part of parts) {
-        const inlineData = part['inline_data'];
-        if (inlineData &&
-            typeof inlineData['mime_type'] === 'string' &&
-            inlineData['mime_type'].startsWith('image/') &&
-            typeof inlineData['data'] === 'string') {
+        const inlineData = part['inlineData'] ??
+            part['inline_data'];
+        if (!inlineData)
+            continue;
+        const mimeType = inlineData['mimeType'] ??
+            inlineData['mime_type'];
+        const data = inlineData['data'];
+        if (typeof mimeType === 'string' &&
+            mimeType.startsWith('image/') &&
+            typeof data === 'string') {
             return {
-                mimeType: inlineData['mime_type'],
-                data: Buffer.from(inlineData['data'], 'base64'),
+                mimeType,
+                data: Buffer.from(data, 'base64'),
             };
         }
     }

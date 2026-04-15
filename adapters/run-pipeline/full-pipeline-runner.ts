@@ -26,6 +26,7 @@ import {
   runCompositionStep,
   runUploadStep,
   assembleLocalizationResults,
+  expandYMaxToNextQuestion,
 } from '../../core/run-orchestrator';
 import type {
   PageRenderer,
@@ -39,6 +40,7 @@ import type {
 } from '../../core/run-orchestrator';
 import type { LocalizationResult } from '../../core/localization-contract/types';
 import type { SegmentationResult } from '../../core/segmentation-contract/types';
+import { detectSuspiciousSubQuestionTargets } from '../../core/segmentation-contract/validation';
 import type {
   DeduplicationInput,
   DeduplicationChunkInput,
@@ -301,6 +303,12 @@ export async function runFullPipeline(
       targets: reviewedSegmentation.targets,
     });
 
+    // Warn if sub-question labels survived as standalone targets after review
+    const subQWarnings = detectSuspiciousSubQuestionTargets(reviewedSegmentation.targets);
+    for (const w of subQWarnings) {
+      emit(input.onLog, 'review', `Chunk ${chunk.chunkIndex} WARNING: ${w.warning}`);
+    }
+
     // Agent 3: Localize via sliding windows
     emit(input.onLog, 'localization', `Chunk ${chunk.chunkIndex}: building localization windows`);
     const locWindows = buildLocalizationWindows(chunk.pages);
@@ -460,6 +468,10 @@ export async function runFullPipeline(
       regions: dt.regions,
     }));
   }
+
+  // Expand y_max to next question boundary (column-aware via midpoint projection)
+  emit(input.onLog, 'localization', 'Expanding y_max to next question boundaries');
+  finalLocalized = expandYMaxToNextQuestion(finalLocalized);
 
   // ---------------------------------------------------------------------------
   // Phase 3: Build summary from final target list

@@ -120,12 +120,16 @@ function writeMarkdown(res, filename, markdown) {
     });
     res.end(body);
 }
-function writePng(res, filePath) {
+function writePng(res, filePath, downloadName) {
     const body = fs.readFileSync(filePath);
-    res.writeHead(200, {
+    const headers = {
         'Content-Type': 'image/png',
         'Content-Length': body.length,
-    });
+    };
+    if (downloadName) {
+        headers['Content-Disposition'] = `attachment; filename="${downloadName}"`;
+    }
+    res.writeHead(200, headers);
     res.end(body);
 }
 function redirect(res, location) {
@@ -558,7 +562,9 @@ function createPreviewServer(options = {}) {
                 writeHtml(res, 404, (0, diagram_renderer_1.renderDiagramErrorHtml)('Crop Not Found', `No diagram crop ${index} for run ${diagramCropMatch[1]}`));
                 return;
             }
-            writePng(res, diagram.output_file_path);
+            const wantDownload = url.searchParams.has('dl');
+            const filename = `crop_${diagram.diagram_index}.png`;
+            writePng(res, diagram.output_file_path, wantDownload ? filename : undefined);
             return;
         }
         // ── GET /diagram-runs/:id ────────────────────────────────────────────

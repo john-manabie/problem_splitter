@@ -54,7 +54,7 @@ export type WindowLocalizer = (runId: string, questionList: ReadonlyArray<Segmen
  */
 export declare function assembleLocalizationResults(runId: string, questionList: ReadonlyArray<SegmentationTarget>, windowResults: ReadonlyArray<WindowLocalizationResult>, windows: ReadonlyArray<{
     pages: ReadonlyArray<PreparedPageImage>;
-}>): LocalizationResult[];
+}>, excludePages?: ReadonlySet<number>): LocalizationResult[];
 /**
  * Expands a bbox by `pad` units on each side (clamped to [0, 1000]).
  * Acts as a safety net for minor edge clipping by the model.

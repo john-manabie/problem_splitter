@@ -3,6 +3,7 @@ export { renderAllSources } from './render-step';
 export { runSegmentationStep } from './segmentation-step';
 export { runReviewStep } from './review-step';
 export { assembleLocalizationResults } from './localization-step';
+export { expandYMaxToNextQuestion } from './expand-ymax';
 export { runDeduplicationStep } from './deduplication-step';
 export { runCropStep } from './crop-step';
 export { runCompositionStep } from './composition-step';

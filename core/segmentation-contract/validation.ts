@@ -226,3 +226,92 @@ export function validateSegmentationResult(
     targets,
   };
 }
+
+// ---------------------------------------------------------------------------
+// Sub-question label detection
+// ---------------------------------------------------------------------------
+
+/**
+ * Returns true if the given question_number looks like a sub-question label
+ * rather than a parent question number.
+ *
+ * Sub-question patterns: (1), (a), (ア), ①, etc.
+ * Parent patterns (NOT flagged): "1", "問3", "Q4", "[1]"
+ */
+export function detectSubQuestionLabelPattern(questionNumber: string): boolean {
+  const trimmed = questionNumber.trim();
+  if (trimmed === '') return false;
+
+  // Parenthesized number: (1), (2), (12)
+  if (/^\(\d+\)$/.test(trimmed)) return true;
+
+  // Parenthesized Latin letter(s): (a), (b), (i), (ii)
+  if (/^\([a-z]+\)$/i.test(trimmed)) return true;
+
+  // Parenthesized katakana: (ア), (イ)
+  if (/^\([\u30A0-\u30FF]+\)$/.test(trimmed)) return true;
+
+  // Parenthesized hiragana: (あ), (い)
+  if (/^\([\u3040-\u309F]+\)$/.test(trimmed)) return true;
+
+  // Circled numbers (Unicode): ① U+2460 through ⑳ U+2473 and extended
+  if (/^[\u2460-\u24FF]$/.test(trimmed)) return true;
+
+  // Circled ideograph numbers: ㊀-㊉ etc.
+  if (/^[\u3280-\u32B0]$/.test(trimmed)) return true;
+
+  return false;
+}
+
+export interface SubQuestionWarning {
+  targetIndex: number;
+  targetId: string;
+  questionNumber: string;
+  warning: string;
+  suggestedParentIndex?: number;
+  suggestedParentQuestionNumber?: string;
+}
+
+/**
+ * Scans a target list for targets whose question_number looks like a
+ * sub-question label. Returns warnings (not errors) for each suspicious target.
+ *
+ * Looks backward from each flagged target to find the nearest parent-like
+ * target, since sub-questions always appear after their parent.
+ */
+export function detectSuspiciousSubQuestionTargets(
+  targets: SegmentationTarget[],
+): SubQuestionWarning[] {
+  const warnings: SubQuestionWarning[] = [];
+
+  for (let i = 0; i < targets.length; i++) {
+    const t = targets[i];
+    const qn = t.question_number ?? '';
+    if (!detectSubQuestionLabelPattern(qn)) continue;
+
+    // Look backward for the nearest parent-like target
+    let parentIndex: number | undefined;
+    let parentQn: string | undefined;
+    for (let j = i - 1; j >= 0; j--) {
+      const candidate = targets[j].question_number ?? '';
+      if (candidate && !detectSubQuestionLabelPattern(candidate)) {
+        parentIndex = j;
+        parentQn = candidate;
+        break;
+      }
+    }
+
+    warnings.push({
+      targetIndex: i,
+      targetId: t.target_id,
+      questionNumber: qn,
+      warning: parentQn
+        ? `Target "${qn}" looks like a sub-question label — may belong under question "${parentQn}" (target index ${parentIndex})`
+        : `Target "${qn}" looks like a sub-question label but no parent question was found before it`,
+      suggestedParentIndex: parentIndex,
+      suggestedParentQuestionNumber: parentQn,
+    });
+  }
+
+  return warnings;
+}

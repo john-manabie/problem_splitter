@@ -154,7 +154,11 @@ async function runFullPipeline(input, deps = {}) {
             // Use segmentation result as fallback if review fails
             reviewedSegmentation = segmentation;
         }
-        const wasCorrected = reviewedSegmentation !== segmentation;
+        // The reviewer returns a new object if it corrected targets OR if it detected
+        // answer sheet pages (even with verdict "pass"). Check targets to determine
+        // whether the segmentation itself was actually corrected.
+        const wasCorrected = reviewedSegmentation !== segmentation
+            && reviewedSegmentation.targets !== segmentation.targets;
         emit(input.onLog, 'review', `Chunk ${chunk.chunkIndex}: ${wasCorrected ? 'corrected' : 'pass'} (${reviewedSegmentation.targets.length} target(s))`);
         reviewChunkResults.push({
             chunkIndex: chunk.chunkIndex,
@@ -179,7 +183,14 @@ async function runFullPipeline(input, deps = {}) {
             }
         }
         // Assemble per-window results into per-target LocalizationResults
-        const chunkLocalized = (0, run_orchestrator_1.assembleLocalizationResults)(rendered.run_id, reviewedSegmentation.targets, windowResults, locWindows);
+        const answerSheetPages = reviewedSegmentation.answer_sheet_pages;
+        const excludePages = answerSheetPages && answerSheetPages.length > 0
+            ? new Set(answerSheetPages)
+            : undefined;
+        if (excludePages) {
+            emit(input.onLog, 'localization', `Chunk ${chunk.chunkIndex}: excluding answer sheet page(s) [${answerSheetPages.join(', ')}] from question regions`);
+        }
+        const chunkLocalized = (0, run_orchestrator_1.assembleLocalizationResults)(rendered.run_id, reviewedSegmentation.targets, windowResults, locWindows, excludePages);
         // Track targets that weren't found in any window
         const localizedTargetIds = new Set(chunkLocalized.map((l) => l.target_id));
         for (const target of reviewedSegmentation.targets) {

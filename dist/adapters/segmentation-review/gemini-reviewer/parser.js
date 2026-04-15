@@ -27,8 +27,12 @@ function parseGeminiReviewResponse(raw, runId, maxRegionsPerTarget = 10, options
             message: `Review verdict must be "pass" or "corrected", received: ${JSON.stringify(verdict)}`,
         };
     }
+    // Parse answer_sheet_pages (available for both verdicts)
+    const answerSheetPages = Array.isArray(raw['answer_sheet_pages'])
+        ? raw['answer_sheet_pages'].filter((v) => typeof v === 'number' && Number.isInteger(v))
+        : [];
     if (verdict === 'pass') {
-        return null;
+        return { segmentation: null, answerSheetPages };
     }
     if (!Array.isArray(raw['targets'])) {
         throw {
@@ -60,8 +64,14 @@ function parseGeminiReviewResponse(raw, runId, maxRegionsPerTarget = 10, options
         return target;
     });
     const normalized = { run_id: runId, targets };
-    return (0, validation_1.validateSegmentationResult)(normalized, {
+    const validated = (0, validation_1.validateSegmentationResult)(normalized, {
         extractionFields: options.extractionFields,
     });
+    return {
+        segmentation: validated
+            ? { ...validated, answer_sheet_pages: answerSheetPages.length > 0 ? answerSheetPages : undefined }
+            : null,
+        answerSheetPages,
+    };
 }
 //# sourceMappingURL=parser.js.map

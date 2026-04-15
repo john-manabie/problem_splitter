@@ -7,4 +7,8 @@ export type {
 export {
   validateSegmentationResult,
   validateSegmentationTarget,
+  detectSubQuestionLabelPattern,
+  detectSuspiciousSubQuestionTargets,
 } from './validation';
+
+export type { SubQuestionWarning } from './validation';

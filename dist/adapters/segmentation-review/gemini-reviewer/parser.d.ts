@@ -11,5 +11,9 @@ import type { ExtractionFieldDefinition } from '../../../core/extraction-fields'
 export interface ParseGeminiReviewOptions {
     extractionFields?: ReadonlyArray<ExtractionFieldDefinition>;
 }
-export declare function parseGeminiReviewResponse(raw: unknown, runId: string, maxRegionsPerTarget?: number, options?: ParseGeminiReviewOptions): SegmentationResult | null;
+export interface ParsedReviewResult {
+    segmentation: SegmentationResult | null;
+    answerSheetPages: number[];
+}
+export declare function parseGeminiReviewResponse(raw: unknown, runId: string, maxRegionsPerTarget?: number, options?: ParseGeminiReviewOptions): ParsedReviewResult;
 //# sourceMappingURL=parser.d.ts.map

@@ -156,6 +156,7 @@ Return bbox_1000 as [y_min, x_min, y_max, x_max] on a 0-1000 normalized scale.
 ## Common mistakes to avoid
 - Cutting off vertex labels (A, B, C, P, Q) at the bottom or sides of geometric figures — always verify these are inside the box.
 - Returning a box that is too tight around the main shape, missing small annotations or arrows near the edges.
+- Merging two separate diagrams into one bounding box because they sit side-by-side or look visually similar. Each distinct caption (e.g. ＜図１＞ and ＜図２＞) means a separate diagram — return one box per caption, even if the figures touch or overlap.
 
 ## Reading order
 Return diagrams in natural reading order: top-to-bottom first, then left-to-right for diagrams at similar vertical positions. Each diagram becomes one entry with a sequential \`diagram_index\` starting at 1.

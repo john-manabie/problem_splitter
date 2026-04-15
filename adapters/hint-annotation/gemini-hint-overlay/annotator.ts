@@ -121,6 +121,10 @@ export function unwrapGeminiOverlayResponse(raw: unknown): unknown {
 // Response parser
 // ---------------------------------------------------------------------------
 
+function isCoordPair(v: unknown): v is [number, number] {
+  return Array.isArray(v) && v.length >= 2 && typeof v[0] === 'number' && typeof v[1] === 'number';
+}
+
 function parseAnnotations(parsed: unknown): AnnotationInstruction[] {
   if (typeof parsed !== 'object' || parsed === null) {
     throw new Error('Gemini overlay response is not an object');
@@ -136,12 +140,22 @@ function parseAnnotations(parsed: unknown): AnnotationInstruction[] {
   return annotations.filter((a): a is AnnotationInstruction => {
     if (typeof a !== 'object' || a === null) return false;
     const item = a as Record<string, unknown>;
-    return (
-      item['type'] === 'line' ||
-      item['type'] === 'arrow' ||
-      item['type'] === 'arc' ||
-      item['type'] === 'text'
-    );
+    switch (item['type']) {
+      case 'line':
+      case 'arrow':
+        return isCoordPair(item['from']) && isCoordPair(item['to']);
+      case 'arc':
+        return (
+          isCoordPair(item['center']) &&
+          typeof item['radius'] === 'number' &&
+          typeof item['startAngle'] === 'number' &&
+          typeof item['endAngle'] === 'number'
+        );
+      case 'text':
+        return isCoordPair(item['position']) && typeof item['content'] === 'string';
+      default:
+        return false;
+    }
   });
 }
 

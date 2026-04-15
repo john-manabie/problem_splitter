@@ -147,12 +147,16 @@ function writeMarkdown(res: http.ServerResponse, filename: string, markdown: str
   res.end(body);
 }
 
-function writePng(res: http.ServerResponse, filePath: string): void {
+function writePng(res: http.ServerResponse, filePath: string, downloadName?: string): void {
   const body = fs.readFileSync(filePath);
-  res.writeHead(200, {
+  const headers: Record<string, string | number> = {
     'Content-Type': 'image/png',
     'Content-Length': body.length,
-  });
+  };
+  if (downloadName) {
+    headers['Content-Disposition'] = `attachment; filename="${downloadName}"`;
+  }
+  res.writeHead(200, headers);
   res.end(body);
 }
 
@@ -694,7 +698,9 @@ function createPreviewServer(options: PreviewServerOptions = {}): http.Server {
         writeHtml(res, 404, renderDiagramErrorHtml('Crop Not Found', `No diagram crop ${index} for run ${diagramCropMatch[1]}`));
         return;
       }
-      writePng(res, diagram.output_file_path);
+      const wantDownload = url.searchParams.has('dl');
+      const filename = `crop_${diagram.diagram_index}.png`;
+      writePng(res, diagram.output_file_path, wantDownload ? filename : undefined);
       return;
     }
 

@@ -16,7 +16,7 @@ exports.unwrapGeminiOverlayResponse = unwrapGeminiOverlayResponse;
 exports.getHintAnnotations = getHintAnnotations;
 const fs_1 = require("fs");
 const schema_1 = require("./schema");
-exports.DEFAULT_HINT_OVERLAY_MODEL = 'gemini-2.5-flash-preview';
+exports.DEFAULT_HINT_OVERLAY_MODEL = 'gemini-3.1-flash-lite-preview';
 // ---------------------------------------------------------------------------
 // Default HTTP client
 // ---------------------------------------------------------------------------

@@ -33,7 +33,7 @@ exports.padBbox = padBbox;
  * @returns               LocalizationResult[] — one per target that was found.
  *                        Targets not found in any window are omitted.
  */
-function assembleLocalizationResults(runId, questionList, windowResults, windows) {
+function assembleLocalizationResults(runId, questionList, windowResults, windows, excludePages) {
     // Build a map: for each (question_number, page_number), collect all bbox entries
     // with a centrality score (how far from the edge of the window the page was).
     const regionMap = new Map();
@@ -42,6 +42,9 @@ function assembleLocalizationResults(runId, questionList, windowResults, windows
         const windowPages = windows[wi]?.pages ?? [];
         const windowSize = windowPages.length;
         for (const region of wr.regions) {
+            // Skip regions on excluded pages (e.g. answer sheets)
+            if (excludePages?.has(region.page_number))
+                continue;
             // Centrality: how far from the edge. For a 3-page window:
             // page at position 0 (first) → centrality 0
             // page at position 1 (middle) → centrality 1
